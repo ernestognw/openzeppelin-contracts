@@ -450,6 +450,7 @@ async function erc7964Fixture() {
   const app = await ethers.deployContract('ERC7964Mock', ['ERC7964Mock', '1']);
   const otherApp = await ethers.deployContract('ERC7964Mock', ['ERC7964Mock', '1']);
   const unrelatedApp = await ethers.deployContract('ERC7964Mock', ['Unrelated', '1']);
+  const verifier = await ethers.deployContract('ERC7913P256Verifier');
 
   // Operations for other chains, and for 2 applications on the current chain (at index 1 and 2)
   const operations = [
@@ -460,7 +461,7 @@ async function erc7964Fixture() {
   ];
   const structsArray = operations.map(op => ethers.TypedDataEncoder.hashStruct('ChainOperation', ERC7964_TYPES, op));
 
-  return { signer, other, mock, wallet, app, otherApp, unrelatedApp, operations, structsArray };
+  return { signer, other, mock, wallet, app, otherApp, unrelatedApp, verifier, operations, structsArray };
 }
 
 describe('SignatureChecker (ERC7964)', function () {
@@ -646,6 +647,47 @@ describe('SignatureChecker (ERC7964)', function () {
         });
       });
     }
+  });
+
+  describe('isValidCrossChainSignatureNow (ERC-7913 signer)', function () {
+    beforeEach(async function () {
+      this.p256Signer = ethers.concat([
+        this.verifier.target,
+        aliceP256.signingKey.publicKey.qx,
+        aliceP256.signingKey.publicKey.qy,
+      ]);
+    });
+
+    it('with ERC-7913 verifier signer', async function () {
+      const signature = await this.encodeCrossChain({ signer: aliceP256 });
+      await expect(this.app.isValidSetValueSignatureERC7913(this.p256Signer, VALUE, signature)).to.eventually.be.true;
+    });
+
+    it('with address signer', async function () {
+      const signature = await this.encodeCrossChain();
+      await expect(this.app.isValidSetValueSignatureERC7913(this.signer.address, VALUE, signature)).to.eventually.be
+        .true;
+    });
+
+    it('with signature from another key', async function () {
+      const signature = await this.encodeCrossChain({ signer: bobP256 });
+      await expect(this.app.isValidSetValueSignatureERC7913(this.p256Signer, VALUE, signature)).to.eventually.be.false;
+    });
+
+    it('with wrong value', async function () {
+      const signature = await this.encodeCrossChain({ signer: aliceP256 });
+      await expect(this.app.isValidSetValueSignatureERC7913(this.p256Signer, VALUE + 1n, signature)).to.eventually.be
+        .false;
+    });
+
+    it('with application that exposes unsupported fields', async function () {
+      await this.otherApp.setDomainFields('0x23');
+      const signature = await this.encodeCrossChain({
+        application: this.otherApp,
+        crossChainSignature: await this.signCrossChain({ signer: aliceP256 }),
+      });
+      await expect(this.app.isValidSetValueSignatureERC7913(this.p256Signer, VALUE, signature)).to.eventually.be.false;
+    });
   });
 
   describe('tryParseCrossChainSignature', function () {

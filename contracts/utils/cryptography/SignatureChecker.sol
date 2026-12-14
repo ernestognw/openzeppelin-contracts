@@ -283,6 +283,29 @@ library SignatureChecker {
     }
 
     /**
+     * @dev Variant of {isValidCrossChainSignatureNow} for an ERC-7913 `signer`. The `crossChainSignature` is
+     * verified with {isValidSignatureNow-bytes-bytes32-bytes-}.
+     */
+    function isValidCrossChainSignatureNow(
+        bytes memory signer,
+        bytes32 hash,
+        bytes memory signature,
+        bytes1 chainFields,
+        function(bytes32) internal view returns (bytes32) structHash
+    ) internal view returns (bool) {
+        (
+            bool success,
+            address application,
+            bytes memory crossChainSignature,
+            bytes32 structHash_
+        ) = _tryParseCrossChainSignatureForValidation(hash, signature, structHash);
+        if (!success) return false;
+        bytes32 typedHash;
+        (success, typedHash) = _tryToTypedDataHash(application, chainFields, structHash_);
+        return success && isValidSignatureNow(signer, typedHash, crossChainSignature);
+    }
+
+    /**
      * @dev Parses an https://eips.ethereum.org/EIPS/eip-7964[ERC-7964] crosschain signature, encoded as
      * `abi.encode(bytes32 header, bytes32[] structsArray, bytes crossChainSignature)`, where `header` is
      * `abi.encodePacked(ERC7964_MAGIC, structIndex, application)`. Returns:
