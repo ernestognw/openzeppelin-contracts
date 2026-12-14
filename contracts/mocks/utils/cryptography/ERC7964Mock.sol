@@ -90,6 +90,21 @@ contract ERC7964Mock is EIP712 {
             );
     }
 
+    function isValidSetValueSignatureERC7913(
+        bytes memory signer,
+        uint256 value,
+        bytes memory signature
+    ) public view returns (bool) {
+        return
+            SignatureChecker.isValidCrossChainSignatureNow(
+                signer,
+                operationHash(value),
+                signature,
+                CHAIN_FIELDS,
+                _setValueHash
+            );
+    }
+
     /// @dev Struct hash of the `ChainOperation` for the current chain and contract.
     function operationHash(uint256 value) public view returns (bytes32) {
         return
